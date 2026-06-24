@@ -1,0 +1,152 @@
+@host = http://localhost:9200
+
+### Step 1 — Watch text become tokens. PREDICT first: [the, cheetahs, are, running, fast]
+POST {{host}}/_analyze
+Content-Type: application/json
+
+{
+  "analyzer": "standard",
+  "text": "The Cheetahs are Running Fast!"
+}
+
+### Step 2 — Same text through english. PREDICT: [cheetah, run, fast] (stemmed + stop words dropped)
+POST {{host}}/_analyze
+Content-Type: application/json
+
+{
+  "analyzer": "english",
+  "text": "The Cheetahs are Running Fast!"
+}
+
+### Self-check input. PREDICT: [quick, brown, fox, jump]
+POST {{host}}/_analyze
+Content-Type: application/json
+
+{
+  "analyzer": "english",
+  "text": "The Quick Brown Foxes were Jumping"
+}
+
+### Step 3 — Build a custom analyzer (synonym + stop filters). Filter order = pipeline order.
+PUT {{host}}/analyzer-lab
+Content-Type: application/json
+
+{
+  "settings": {
+    "analysis": {
+      "filter": {
+        "my_synonyms": {
+          "type": "synonym",
+          "synonyms": [
+            "fast, quick, rapid",
+            "car, automobile"
+          ]
+        },
+        "my_stops": {
+          "type": "stop",
+          "stopwords": ["the", "a", "an"]
+        }
+      },
+      "analyzer": {
+        "my_analyzer": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase", "my_stops", "my_synonyms"]
+        }
+      }
+    }
+  }
+}
+
+### Step 3b — Watch the pipeline run. PREDICT: fast,quick,rapid,car,automobile (note positions)
+POST {{host}}/analyzer-lab/_analyze
+Content-Type: application/json
+
+{
+  "analyzer": "my_analyzer",
+  "text": "The fast car"
+}
+
+### Step 4 — The deliberate break. Field uses plain standard analyzer (no synonyms) at index AND query time.
+PUT {{host}}/mismatch-lab
+Content-Type: application/json
+
+{
+  "settings": {
+    "analysis": {
+      "analyzer": {
+        "index_syn": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase", "syn_filter"]
+        }
+      },
+      "filter": {
+        "syn_filter": {
+          "type": "synonym",
+          "synonyms": ["car, automobile"]
+        }
+      }
+    },
+    "index": { "number_of_shards": 1 }
+  },
+  "mappings": {
+    "properties": {
+      "text": {
+        "type": "text",
+        "analyzer": "standard",
+        "search_analyzer": "standard"
+      }
+    }
+  }
+}
+
+### Index a document containing "automobile"
+POST {{host}}/mismatch-lab/_doc/1
+Content-Type: application/json
+
+{ "text": "I bought an automobile" }
+
+### Search for "car" — returns NOTHING. No error, just zero hits. The silent failure.
+GET {{host}}/mismatch-lab/_search
+Content-Type: application/json
+
+{ "query": { "match": { "text": "car" } } }
+
+### The fix — apply the synonym analyzer to the field so car/automobile share terms
+PUT {{host}}/mismatch-lab-fixed
+Content-Type: application/json
+
+{
+  "settings": {
+    "analysis": {
+      "analyzer": {
+        "syn_analyzer": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase", "syn_filter"]
+        }
+      },
+      "filter": {
+        "syn_filter": { "type": "synonym", "synonyms": ["car, automobile"] }
+      }
+    }
+  },
+  "mappings": {
+    "properties": {
+      "text": { "type": "text", "analyzer": "syn_analyzer" }
+    }
+  }
+}
+
+### Index the same document
+POST {{host}}/mismatch-lab-fixed/_doc/1
+Content-Type: application/json
+
+{ "text": "I bought an automobile" }
+
+### Search for "car" again — now it MATCHES.
+GET {{host}}/mismatch-lab-fixed/_search
+Content-Type: application/json
+
+{ "query": { "match": { "text": "car" } } }

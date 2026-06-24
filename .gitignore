@@ -1,0 +1,17 @@
+# Claude Code settings (local + shared)
+.claude/
+
+# Elasticsearch data (if a volume is ever mounted locally)
+es-data/
+data/
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Logs
+*.log

@@ -1,0 +1,39 @@
+@host = http://localhost:9200
+
+### Index four documents into an auto-created index (dynamic mapping — ES guesses types)
+POST {{host}}/scratch/_doc/1
+Content-Type: application/json
+
+{ "title": "Fast cars", "body": "The cheetah of the road, built for speed" }
+
+### Doc 2
+POST {{host}}/scratch/_doc/2
+Content-Type: application/json
+
+{ "title": "Slow trains", "body": "A relaxing scenic journey across the country" }
+
+### Doc 3 — note "speed" appears twice in the body
+POST {{host}}/scratch/_doc/3
+Content-Type: application/json
+
+{ "title": "Fast trains", "body": "High speed rail built for both speed and comfort" }
+
+### Doc 4 — same body length as doc 1 (8 tokens)
+POST {{host}}/scratch/_doc/4
+Content-Type: application/json
+
+{ "title": "Rapid transit", "body": "High speed MRT gets you there much faster" }
+
+### First search — match on body for "speed". Read hits.total, max_score, and per-doc _score.
+GET {{host}}/scratch/_search
+Content-Type: application/json
+
+{
+  "query": { "match": { "body": "speed" } }
+}
+
+### Experiment: reindex doc 4 with a shorter body, re-run the search, watch it beat doc 1.
+POST {{host}}/scratch/_doc/4
+Content-Type: application/json
+
+{ "title": "Rapid transit", "body": "High speed MRT" }

@@ -1,0 +1,63 @@
+@host = http://localhost:9200
+
+### Step 1 — Create the index with an explicit, strict mapping (no guessing)
+PUT {{host}}/posts
+Content-Type: application/json
+
+{
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "title": {
+        "type": "text",
+        "fields": {
+          "keyword": { "type": "keyword", "ignore_above": 256 }
+        }
+      },
+      "body": { "type": "text" },
+      "tags": { "type": "keyword" },
+      "score": { "type": "integer" },
+      "view_count": { "type": "integer" },
+      "created_at": { "type": "date" }
+    }
+  }
+}
+
+### Step 2 — Bulk-index against the explicit mapping.
+### NOTE: _bulk is newline-delimited (ndjson) — each action/document must be on ONE line,
+### and the body needs a trailing newline. Content-Type must be application/x-ndjson.
+POST {{host}}/posts/_bulk
+Content-Type: application/x-ndjson
+
+{ "index": { "_id": "1" } }
+{ "title": "How to speed up Elasticsearch queries", "body": "My match queries are slow under load. What are the common causes of slow full-text search and how do I profile them?", "tags": ["elasticsearch", "performance"], "score": 42, "view_count": 1500, "created_at": "2025-03-01" }
+{ "index": { "_id": "2" } }
+{ "title": "Difference between text and keyword fields", "body": "I keep seeing both text and keyword in mappings. When should I use one over the other?", "tags": ["elasticsearch", "mapping"], "score": 88, "view_count": 4200, "created_at": "2025-06-15" }
+{ "index": { "_id": "3" } }
+{ "title": "Fast pagination over large result sets", "body": "Deep pagination with from and size gets slow. Is search_after the right approach for fast paging?", "tags": ["elasticsearch", "pagination"], "score": 17, "view_count": 900, "created_at": "2026-01-10" }
+
+### Step 3 — Verify the mapping is what you intended
+GET {{host}}/posts/_mapping
+
+### Step 3b — Prove the multi-field exists: analyzed match on title
+GET {{host}}/posts/_search
+Content-Type: application/json
+
+{ "query": { "match": { "title": "queries" } } }
+
+### Step 3c — Exact match on title.keyword (only the verbatim, complete title matches)
+GET {{host}}/posts/_search
+Content-Type: application/json
+
+{ "query": { "term": { "title.keyword": "How to speed up Elasticsearch queries" } } }
+
+### Step 4 — The deliberate break: try to change a field's type after indexing.
+### ES REJECTS this. To actually change a type you must reindex into a new index.
+PUT {{host}}/posts/_mapping
+Content-Type: application/json
+
+{
+  "properties": {
+    "tags": { "type": "text" }
+  }
+}
